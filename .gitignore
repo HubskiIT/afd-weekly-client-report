@@ -1,0 +1,8 @@
+# Sekrety — nigdy nie commituj prawdziwych kluczy
+.env
+
+# System
+.DS_Store
+
+# n8n lokalne
+node_modules/

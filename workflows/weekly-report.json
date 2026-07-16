@@ -1,0 +1,309 @@
+{
+  "name": "Tygodniowy raport dla klienta agencji",
+  "nodes": [
+    {
+      "id": "sticky-1",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -180
+      ],
+      "parameters": {
+        "width": 480,
+        "height": 120,
+        "content": "## Tygodniowy raport dla klienta agencji\nPoniedzialek 7:00 -> Sheets (sprzedaz) -> Firecrawl (opinie Google) -> obliczenia delt -> podsumowanie AI -> raport HTML -> email (Resend).\n\n**Start:** uzupelnij node \"Konfiguracja\" i podepnij credentials (Sheets OAuth2, 3x Header Auth)."
+      }
+    },
+    {
+      "id": "schedule-trigger",
+      "name": "Poniedzialek 7:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 7,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "config",
+      "name": "Konfiguracja",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "business_name",
+              "value": "Salon Demo",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "google_maps_url",
+              "value": "https://www.google.com/maps/place/PASTE_BUSINESS_URL_HERE",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "recipient_email",
+              "value": "grzybowski.it@gmail.com",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "sender_email",
+              "value": "Raporty <onboarding@resend.dev>",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "google-sheets",
+      "name": "Pobierz dane sprzedazy",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "url",
+          "value": "https://docs.google.com/spreadsheets/d/PASTE_SPREADSHEET_ID_HERE/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "sales"
+        },
+        "options": {}
+      },
+      "notes": "Arkusz z kolumnami: week_start, week_end, revenue, transactions, avg_basket (mock-data/sales-example.csv)"
+    },
+    {
+      "id": "firecrawl",
+      "name": "Pobierz opinie (Firecrawl)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.firecrawl.dev/v2/scrape",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ url: $('Konfiguracja').first().json.google_maps_url, formats: [{\"type\":\"json\",\"prompt\":\"Wyciagnij srednia ocene firmy, laczna liczbe opinii oraz najnowsze opinie klientow (autor, ocena, tresc, data) z tej wizytowki Google Maps.\",\"schema\":{\"type\":\"object\",\"properties\":{\"average_rating\":{\"type\":\"number\",\"description\":\"Srednia ocena firmy, np. 4.6\"},\"total_reviews\":{\"type\":\"number\",\"description\":\"Laczna liczba opinii\"},\"latest_reviews\":{\"type\":\"array\",\"description\":\"Najnowsze opinie klientow (max 5)\",\"items\":{\"type\":\"object\",\"properties\":{\"author\":{\"type\":\"string\"},\"rating\":{\"type\":\"number\"},\"text\":{\"type\":\"string\"},\"date\":{\"type\":\"string\",\"description\":\"Data opinii, jesli widoczna\"}}}}},\"required\":[\"average_rating\",\"latest_reviews\"]}}], onlyMainContent: false, waitFor: 3000 }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "notes": "Credential: Header Auth, \"Authorization: Bearer FIRECRAWL_API_KEY\". Blad scrapingu nie zatrzymuje raportu (onError: continue)."
+    },
+    {
+      "id": "aggregate",
+      "name": "Agregacja i obliczenia",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// === Agregacja danych sprzedazowych i opinii ===\n// Wejscie tego node'a: odpowiedz Firecrawl (1 item).\n// Dane sprzedazowe pobieramy jawnie z node'a \"Pobierz dane sprzedazy\".\n\nconst toNum = (v) => {\n  if (typeof v === 'number') return v;\n  const n = parseFloat(String(v ?? '').replace(/\\s/g, '').replace(',', '.'));\n  return Number.isFinite(n) ? n : 0;\n};\n\n// --- 1. Sprzedaz: ostatni tydzien vs poprzedni ---\nconst salesRows = $('Pobierz dane sprzedazy').all().map((i) => i.json)\n  .filter((r) => r.week_start && r.revenue !== undefined && r.revenue !== '');\n\nif (salesRows.length === 0) {\n  // Twardy blad: bez danych sprzedazowych raport nie ma sensu.\n  throw new Error('Brak danych sprzedazowych w arkuszu. Sprawdz zakladke \"sales\" i kolumny: week_start, week_end, revenue, transactions, avg_basket.');\n}\n\nconst sorted = [...salesRows].sort((a, b) => new Date(a.week_start) - new Date(b.week_start));\nconst current = sorted[sorted.length - 1];\nconst previous = sorted.length > 1 ? sorted[sorted.length - 2] : null;\n\nconst revenue = toNum(current.revenue);\nconst transactions = toNum(current.transactions);\nconst avgBasket = toNum(current.avg_basket) || (transactions > 0 ? Math.round((revenue / transactions) * 10) / 10 : 0);\n\nconst pctChange = (cur, prev) => (prev && prev !== 0)\n  ? Math.round(((cur - prev) / prev) * 1000) / 10\n  : null;\n\nconst revenueChangePct = previous ? pctChange(revenue, toNum(previous.revenue)) : null;\nconst transactionsChangePct = previous ? pctChange(transactions, toNum(previous.transactions)) : null;\n\n// --- 2. Opinie z Firecrawl (brak opinii NIE blokuje raportu) ---\nlet reviews = { new_count: 0, average_rating: null, latest: [] };\nlet reviewsNote = '';\ntry {\n  const fc = $input.first().json;\n  if (fc.error) {\n    reviewsNote = 'Nie udalo sie pobrac opinii (blad scrapingu): ' + String(fc.error.message || fc.error);\n  } else {\n    // Firecrawl v2: { success, data: { json: {...} } }\n    const extracted = fc.data?.json ?? fc.json ?? {};\n    const latest = Array.isArray(extracted.latest_reviews) ? extracted.latest_reviews : [];\n\n    // Nowe opinie = te z ostatnich 7 dni, jesli data jest parsowalna;\n    // Google pokazuje daty wzgledne (\"tydzien temu\"), wiec fallback: wszystkie pobrane.\n    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;\n    const withDates = latest.filter((r) => r.date && !isNaN(new Date(r.date).getTime()));\n    const newCount = withDates.length > 0\n      ? withDates.filter((r) => new Date(r.date).getTime() >= weekAgo).length\n      : latest.length;\n\n    reviews = {\n      new_count: newCount,\n      average_rating: toNum(extracted.average_rating) || null,\n      latest: latest.slice(0, 5).map((r) => ({\n        author: r.author || 'Anonim',\n        rating: toNum(r.rating) || null,\n        text: (r.text || '').slice(0, 300),\n      })),\n    };\n    if (latest.length === 0) reviewsNote = 'Brak nowych opinii w tym tygodniu.';\n  }\n} catch (e) {\n  reviewsNote = 'Nie udalo sie przetworzyc opinii: ' + e.message;\n}\n\n// --- 3. Struktura raportu (sekcja 9 briefu) ---\nconst config = $('Konfiguracja').first().json;\nconst report = {\n  business_name: config.business_name,\n  period: { from: current.week_start, to: current.week_end },\n  sales: {\n    revenue,\n    revenue_change_pct: revenueChangePct,\n    transactions,\n    transactions_change_pct: transactionsChangePct,\n    avg_basket: avgBasket,\n  },\n  reviews,\n  reviews_note: reviewsNote,\n};\n\n// --- 4. Prompt dla OpenAI (po polsku, konkretny) ---\nconst promptLines = [\n  'Dane tygodniowe firmy \"' + config.business_name + '\" za okres ' + report.period.from + ' do ' + report.period.to + ':',\n  '- Przychod: ' + revenue + ' zl' + (revenueChangePct !== null ? ' (zmiana ' + revenueChangePct + '% wzgledem poprzedniego tygodnia)' : ' (brak danych z poprzedniego tygodnia)'),\n  '- Liczba transakcji: ' + transactions + (transactionsChangePct !== null ? ' (zmiana ' + transactionsChangePct + '%)' : ''),\n  '- Sredni koszyk: ' + avgBasket + ' zl',\n  reviews.average_rating !== null\n    ? '- Opinie Google: ' + reviews.new_count + ' nowych, srednia ocena ' + reviews.average_rating + '/5'\n    : '- Opinie Google: ' + (reviewsNote || 'brak danych'),\n  reviews.latest.length > 0\n    ? 'Najnowsze opinie: ' + reviews.latest.map((r) => '\"' + r.text + '\" (' + r.rating + '/5)').join('; ')\n    : '',\n  '',\n  'Napisz po polsku:',\n  '1. \"summary\": 2-3 zdania podsumowania tygodnia. Konkretnie, z liczbami, bez ogolnikow typu \"warto monitorowac sytuacje\".',\n  '2. \"recommendation\": jedna konkretna, wykonalna rekomendacja na przyszly tydzien, powiazana z danymi.',\n  'Odpowiedz TYLKO poprawnym JSON: {\"summary\": \"...\", \"recommendation\": \"...\"}',\n].filter(Boolean);\n\nreturn [{ json: { report, prompt: promptLines.join('\\n') } }];"
+      }
+    },
+    {
+      "id": "openai",
+      "name": "Podsumowanie AI (OpenAI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', messages: [{ role: 'system', content: 'Jestes zwiezlym analitykiem danych malej firmy. Piszesz po polsku, konkretnie i z liczbami. Zawsze odpowiadasz poprawnym JSON.' }, { role: 'user', content: $json.prompt }], response_format: { type: 'json_object' }, temperature: 0.4 }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "notes": "Credential: Header Auth, \"Authorization: Bearer OPENAI_API_KEY\". Awaria OpenAI nie zatrzymuje raportu — render ma fallback."
+    },
+    {
+      "id": "render",
+      "name": "Renderuj raport HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// === Renderowanie raportu HTML z szablonu ===\n// Wejscie: odpowiedz OpenAI. Dane raportu z node'a \"Agregacja i obliczenia\".\n\nconst { report } = $('Agregacja i obliczenia').first().json;\n\n// --- Podsumowanie AI (awaria OpenAI NIE blokuje wysylki raportu) ---\nlet aiSummary = '';\nlet recommendation = '';\ntry {\n  const resp = $input.first().json;\n  if (!resp.error) {\n    const content = resp.choices?.[0]?.message?.content ?? '';\n    const parsed = JSON.parse(content);\n    aiSummary = parsed.summary || '';\n    recommendation = parsed.recommendation || '';\n  }\n} catch (e) { /* fallback ponizej */ }\n\nif (!aiSummary) {\n  const chg = report.sales.revenue_change_pct;\n  aiSummary = 'Przychod w tym tygodniu wyniosl ' + report.sales.revenue + ' zl'\n    + (chg !== null ? ' (' + (chg > 0 ? '+' : '') + chg + '% wzgledem poprzedniego tygodnia)' : '')\n    + ', przy ' + report.sales.transactions + ' transakcjach.'\n    + ' (Automatyczne podsumowanie AI bylo niedostepne.)';\n}\nif (!recommendation) {\n  recommendation = 'Porownaj wyniki z poprzednim tygodniem i sprawdz aktualnosc oferty na stronie.';\n}\n\n// --- Wypelnienie szablonu ---\nconst template = \"<!DOCTYPE html>\\n<html lang=\\\"pl\\\">\\n<head>\\n<meta charset=\\\"UTF-8\\\">\\n<title>Tygodniowy raport {{business_name}}</title>\\n</head>\\n<body style=\\\"margin:0;padding:0;background-color:#f4f4f5;font-family:Arial, Helvetica, sans-serif;\\\">\\n  <table role=\\\"presentation\\\" width=\\\"100%\\\" cellpadding=\\\"0\\\" cellspacing=\\\"0\\\" style=\\\"background-color:#f4f4f5;padding:24px 0;\\\">\\n    <tr>\\n      <td align=\\\"center\\\">\\n        <table role=\\\"presentation\\\" width=\\\"600\\\" cellpadding=\\\"0\\\" cellspacing=\\\"0\\\" style=\\\"background-color:#ffffff;border-radius:8px;overflow:hidden;\\\">\\n          <tr>\\n            <td style=\\\"background-color:#111827;padding:24px 32px;\\\">\\n              <span style=\\\"color:#ffffff;font-size:20px;font-weight:bold;\\\">Raport tygodniowy: {{business_name}}</span><br>\\n              <span style=\\\"color:#9ca3af;font-size:13px;\\\">{{period_from}} do {{period_to}}</span>\\n            </td>\\n          </tr>\\n          <tr>\\n            <td style=\\\"padding:24px 32px;\\\">\\n              <h2 style=\\\"font-size:16px;color:#111827;margin:0 0 8px 0;\\\">Sprzedaż</h2>\\n              <p style=\\\"font-size:14px;color:#374151;margin:0 0 16px 0;\\\">\\n                Przychód: <strong>{{revenue}} zł</strong>\\n                (<span style=\\\"color:{{revenue_change_color}};\\\">{{revenue_change_pct}}%</span> względem poprzedniego tygodnia)<br>\\n                Liczba transakcji: {{transactions}}<br>\\n                Średni koszyk: {{avg_basket}} zł\\n              </p>\\n\\n              <h2 style=\\\"font-size:16px;color:#111827;margin:0 0 8px 0;\\\">Opinie Google</h2>\\n              <p style=\\\"font-size:14px;color:#374151;margin:0 0 16px 0;\\\">\\n                Nowe opinie w tym tygodniu: {{reviews_new_count}}<br>\\n                Średnia ocena: {{reviews_average_rating}} / 5\\n              </p>\\n\\n              <h2 style=\\\"font-size:16px;color:#111827;margin:0 0 8px 0;\\\">Podsumowanie</h2>\\n              <p style=\\\"font-size:14px;color:#374151;margin:0 0 16px 0;\\\">\\n                {{ai_summary}}\\n              </p>\\n\\n              <div style=\\\"background-color:#f0fdf4;border-left:4px solid #16a34a;padding:12px 16px;font-size:14px;color:#14532d;\\\">\\n                Rekomendacja: {{recommendation}}\\n              </div>\\n            </td>\\n          </tr>\\n          <tr>\\n            <td style=\\\"padding:16px 32px;background-color:#f9fafb;\\\">\\n              <span style=\\\"font-size:11px;color:#9ca3af;\\\">\\n                Raport wygenerowany automatycznie. Dane sprzedażowe i opinie zebrane {{generated_at}}.\\n              </span>\\n            </td>\\n          </tr>\\n        </table>\\n      </td>\\n    </tr>\\n  </table>\\n</body>\\n</html>\\n\";\n\nconst fmt = (n) => (n === null || n === undefined || n === '') ? 'b/d' : String(n);\nconst chgPct = report.sales.revenue_change_pct;\nconst values = {\n  business_name: report.business_name,\n  period_from: report.period.from,\n  period_to: report.period.to,\n  revenue: fmt(report.sales.revenue),\n  revenue_change_pct: chgPct === null ? 'b/d' : (chgPct > 0 ? '+' : '') + chgPct,\n  revenue_change_color: chgPct !== null && chgPct < 0 ? '#dc2626' : '#16a34a',\n  transactions: fmt(report.sales.transactions),\n  avg_basket: fmt(report.sales.avg_basket),\n  reviews_new_count: fmt(report.reviews.new_count),\n  reviews_average_rating: report.reviews.average_rating === null ? 'b/d' : String(report.reviews.average_rating),\n  ai_summary: aiSummary,\n  recommendation: recommendation,\n  generated_at: new Date().toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }),\n};\n\nconst html = template.replace(/\\{\\{\\s*(\\w+)\\s*\\}\\}/g, (m, key) =>\n  values[key] !== undefined ? values[key] : m\n);\n\nconst subject = 'Raport tygodniowy ' + report.business_name + ': ' + report.period.from + ' - ' + report.period.to;\n\nreturn [{ json: { subject, html, report, ai_summary: aiSummary, recommendation } }];"
+      }
+    },
+    {
+      "id": "resend",
+      "name": "Wyslij email (Resend)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $('Konfiguracja').first().json.sender_email, to: [ $('Konfiguracja').first().json.recipient_email ], subject: $json.subject, html: $json.html }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "notes": "Credential: Header Auth, \"Authorization: Bearer RESEND_API_KEY\". Na start uzyj nadawcy onboarding@resend.dev (bez weryfikacji domeny)."
+    },
+    {
+      "id": "sticky-2",
+      "name": "Sticky Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        820,
+        -180
+      ],
+      "parameters": {
+        "width": 460,
+        "height": 120,
+        "content": "### Obsluga bledow\n- Brak danych w arkuszu -> workflow zatrzymuje sie z czytelnym bledem.\n- Blad Firecrawl -> raport idzie bez sekcji opinii.\n- Blad OpenAI -> raport idzie z automatycznym podsumowaniem liczbowym (fallback)."
+      }
+    }
+  ],
+  "connections": {
+    "Poniedzialek 7:00": {
+      "main": [
+        [
+          {
+            "node": "Konfiguracja",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Konfiguracja": {
+      "main": [
+        [
+          {
+            "node": "Pobierz dane sprzedazy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pobierz dane sprzedazy": {
+      "main": [
+        [
+          {
+            "node": "Pobierz opinie (Firecrawl)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pobierz opinie (Firecrawl)": {
+      "main": [
+        [
+          {
+            "node": "Agregacja i obliczenia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agregacja i obliczenia": {
+      "main": [
+        [
+          {
+            "node": "Podsumowanie AI (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Podsumowanie AI (OpenAI)": {
+      "main": [
+        [
+          {
+            "node": "Renderuj raport HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Renderuj raport HTML": {
+      "main": [
+        [
+          {
+            "node": "Wyslij email (Resend)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Warsaw"
+  }
+}

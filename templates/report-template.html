@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<title>Tygodniowy raport {{business_name}}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Arial, Helvetica, sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:24px 0;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="background-color:#ffffff;border-radius:8px;overflow:hidden;">
+          <tr>
+            <td style="background-color:#111827;padding:24px 32px;">
+              <span style="color:#ffffff;font-size:20px;font-weight:bold;">Raport tygodniowy: {{business_name}}</span><br>
+              <span style="color:#9ca3af;font-size:13px;">{{period_from}} do {{period_to}}</span>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 32px;">
+              <h2 style="font-size:16px;color:#111827;margin:0 0 8px 0;">Sprzedaż</h2>
+              <p style="font-size:14px;color:#374151;margin:0 0 16px 0;">
+                Przychód: <strong>{{revenue}} zł</strong>
+                (<span style="color:{{revenue_change_color}};">{{revenue_change_pct}}%</span> względem poprzedniego tygodnia)<br>
+                Liczba transakcji: {{transactions}}<br>
+                Średni koszyk: {{avg_basket}} zł
+              </p>
+
+              <h2 style="font-size:16px;color:#111827;margin:0 0 8px 0;">Opinie Google</h2>
+              <p style="font-size:14px;color:#374151;margin:0 0 16px 0;">
+                Nowe opinie w tym tygodniu: {{reviews_new_count}}<br>
+                Średnia ocena: {{reviews_average_rating}} / 5
+              </p>
+
+              <h2 style="font-size:16px;color:#111827;margin:0 0 8px 0;">Podsumowanie</h2>
+              <p style="font-size:14px;color:#374151;margin:0 0 16px 0;">
+                {{ai_summary}}
+              </p>
+
+              <div style="background-color:#f0fdf4;border-left:4px solid #16a34a;padding:12px 16px;font-size:14px;color:#14532d;">
+                Rekomendacja: {{recommendation}}
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:16px 32px;background-color:#f9fafb;">
+              <span style="font-size:11px;color:#9ca3af;">
+                Raport wygenerowany automatycznie. Dane sprzedażowe i opinie zebrane {{generated_at}}.
+              </span>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
