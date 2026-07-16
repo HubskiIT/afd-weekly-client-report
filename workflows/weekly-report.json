@@ -68,7 +68,7 @@
             {
               "id": "a3",
               "name": "recipient_email",
-              "value": "grzybowski.it@gmail.com",
+              "value": "PASTE_RECIPIENT_EMAIL_HERE",
               "type": "string"
             },
             {

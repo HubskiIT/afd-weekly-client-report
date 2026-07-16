@@ -2,10 +2,11 @@
 
 Przewodnik krok po kroku od setupu do pierwszego raportu wysłanego mailem.
 
-> **Status wdrożenia:** workflow jest już utworzony na instancji n8n
-> (`https://n8n.srv1765336.hstgr.cloud`, workflow ID: `sdZWez2WpCZmfm7i`, nieaktywny).
-> Eksport JSON: `workflows/weekly-report.json`. Do uruchomienia brakuje tylko
-> credentials (sekcja poniżej) i podpięcia arkusza Google z danymi.
+> **Co dostajesz w tym repo:** gotowy, zwalidowany workflow n8n
+> (`workflows/weekly-report.json`) do zaimportowania na dowolną instancję n8n
+> (cloud lub self-hosted). Do uruchomienia potrzebujesz tylko: kluczy API
+> (sekcja poniżej), arkusza Google z danymi i uzupełnienia node'a "Konfiguracja".
+> Szacowany czas wdrożenia od zera: **1–2 godziny**.
 
 ## Faza 1: Przygotowanie API (30-60 minut)
 
@@ -84,9 +85,22 @@ W n8n dashboard:
    - Header value: "Bearer " + klucz z kroku 1.3
    - Save
 
-## Faza 3: Workflow (gotowy — do zaimportowania lub już na instancji)
+## Faza 3: Import gotowego workflow
 
-Workflow składa się z 8 node'ów (plik: `workflows/weekly-report.json`):
+1. W n8n: **Workflows → Import from File** → wybierz `workflows/weekly-report.json`
+2. Otwórz node **Konfiguracja** i uzupełnij 4 pola:
+   - `business_name` — nazwa firmy klienta (pojawia się w nagłówku raportu i temacie maila)
+   - `google_maps_url` — publiczny URL wizytówki Google Maps
+   - `recipient_email` — adres odbiorcy raportu (na czas testów: Twój własny)
+   - `sender_email` — nadawca; na start zostaw `Raporty <onboarding@resend.dev>`
+3. Podepnij credentials do 4 node'ów (utworzone w Fazie 2):
+   - "Pobierz dane sprzedazy" → Google Sheets OAuth2
+   - "Pobierz opinie (Firecrawl)" → Header Auth z kluczem Firecrawl
+   - "Podsumowanie AI (OpenAI)" → Header Auth z kluczem OpenAI
+   - "Wyslij email (Resend)" → Header Auth z kluczem Resend
+4. W node "Pobierz dane sprzedazy" wskaż swój arkusz (URL) i zakładkę `sales`
+
+### Struktura workflow (8 node'ów)
 
 1. **Poniedzialek 7:00** (Schedule Trigger) — cron: poniedziałek 7:00, strefa Europe/Warsaw
 2. **Konfiguracja** (Set) — nazwa firmy, URL wizytówki Google Maps, email odbiorcy i nadawcy — **jedyne miejsce do edycji przy wdrożeniu u nowego klienta**
@@ -96,8 +110,6 @@ Workflow składa się z 8 node'ów (plik: `workflows/weekly-report.json`):
 6. **Podsumowanie AI (OpenAI)** (HTTP Request) — gpt-4o-mini, odpowiedź JSON `{summary, recommendation}`; awaria OpenAI **nie zatrzymuje** raportu (fallback liczbowy)
 7. **Renderuj raport HTML** (Code) — wypełnia szablon `templates/report-template.html`
 8. **Wyslij email (Resend)** (HTTP Request) — POST do api.resend.com/emails
-
-Jak zaimportować na inną instancję: n8n → Workflows → Import from File → `workflows/weekly-report.json`.
 
 ## Faza 4: Testowanie przed wdrożeniem
 

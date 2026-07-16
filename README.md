@@ -61,10 +61,17 @@ README.md                  # Ten plik
 
 ## Status projektu
 
-- ✅ Workflow zbudowany, zwalidowany przez n8n-mcp (0 błędów) i wdrożony na instancję n8n (ID: `sdZWez2WpCZmfm7i`, nieaktywny do czasu konfiguracji credentials)
-- ✅ Logika node'ów Code przetestowana lokalnie: happy path, błąd Firecrawl, błąd OpenAI, pusty arkusz, jeden tydzień danych — 5/5 testów
-- ✅ Obsługa błędów: brak danych w arkuszu zatrzymuje workflow z czytelnym komunikatem; awarie Firecrawl/OpenAI nie blokują wysyłki raportu (fallbacki)
-- ⏳ Do zrobienia ręcznie: credentials w n8n (Sheets OAuth2 + 3× Header Auth), arkusz Google z danymi, aktywacja crona
+- ✅ Workflow zbudowany i zwalidowany (0 błędów) — gotowy do importu na dowolną instancję n8n: `workflows/weekly-report.json`
+- ✅ Logika przetestowana na danych mock: happy path, błąd scrapingu, błąd OpenAI, pusty arkusz, jeden tydzień danych — 5/5 scenariuszy
+- ✅ Obsługa błędów wbudowana: brak danych w arkuszu zatrzymuje workflow z czytelnym komunikatem; awarie Firecrawl/OpenAI **nie blokują** wysyłki raportu (fallbacki)
+- ✅ Przykładowy wynik: `docs/sample-report.html` (wyrenderowany raport na danych mock)
+
+**Wdrożenie u siebie** (szczegóły w [docs/setup.md](docs/setup.md), ~1–2 h):
+1. Załóż konta i pobierz klucze API: OpenAI, Firecrawl, Resend
+2. Utwórz arkusz Google z zakładką `sales` i wklej dane (format: `mock-data/sales-example.csv`)
+3. Zaimportuj `workflows/weekly-report.json` do n8n i podepnij credentials
+4. Uzupełnij node **Konfiguracja** (nazwa firmy, URL wizytówki Google Maps, adresy email)
+5. Przetestuj ręcznie (Execute) → aktywuj workflow
 
 ## Quick Start
 
