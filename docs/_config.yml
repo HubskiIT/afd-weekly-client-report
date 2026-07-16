@@ -1,0 +1,4 @@
+theme: jekyll-theme-cayman
+title: Automated Weekly Client Report
+description: n8n automation demo — sales data + Google reviews + AI summary, e-mailed every Monday at 7 AM
+show_downloads: false

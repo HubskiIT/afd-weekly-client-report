@@ -1,106 +1,86 @@
-# Automatyczny Tygodniowy Raport dla Klienta Agencji
+# 📬 Automated Weekly Client Report
 
-Demo automatyzacji zbierającej cotygodniowe dane sprzedażowe i opinie klientów, generujące AI-powered podsumowanie i wysyłające gotowy raport mailem każdego poniedziałku o 7:00 rano.
+**English** | [Polski 🇵🇱](README.pl.md)
 
-## Cel i kontext
+![n8n](https://img.shields.io/badge/n8n-workflow-EA4B71?logo=n8n&logoColor=white)
+![OpenAI](https://img.shields.io/badge/OpenAI-gpt--4o--mini-412991?logo=openai&logoColor=white)
+![Firecrawl](https://img.shields.io/badge/Firecrawl-web_scraping-FF6B35?logo=firefoxbrowser&logoColor=white)
+![Resend](https://img.shields.io/badge/Resend-email_delivery-000000?logo=maildotru&logoColor=white)
+![Google Sheets](https://img.shields.io/badge/Google_Sheets-data_source-34A853?logo=googlesheets&logoColor=white)
+![Tests](https://img.shields.io/badge/logic_tests-5%2F5_passing-brightgreen?logo=checkmarx&logoColor=white)
+![Setup time](https://img.shields.io/badge/setup_time-~2h-blue?logo=clockify&logoColor=white)
 
-Agencja obsługuje małą firmę (sklep, gabinet, salon). Zamiast ręcznie zbierać dane do raportu dla klienta każdy tydzień (co zajmuje 1-2 godziny), workflow uruchamia się automatycznie, zbiera dane sprzedażowe, scrapuje opinie Google i wysyła gotowy HTML-owy raport mailem.
+> Marketing agencies waste **1–2 hours every week** manually compiling client reports: copying sales numbers, re-typing Google reviews, formatting emails. This automation does it all — the report lands in the client's inbox **every Monday at 7:00 AM**, before anyone starts their workday.
 
-## Co budujemy w MVP
+**[▶️ View a live sample report](https://hubskiit.github.io/afd-weekly-client-report/sample-report.html)** · [Setup guide](docs/setup.en.md) · [Demo script](docs/demo-script.en.md)
 
-1. **Dane sprzedażowe** — arkusz Google z przykładowymi danymi
-2. **Opinie Google** — scraping publicznej wizytówki Google Maps przez Firecrawl
-3. **Podsumowanie AI** — OpenAI generuje opis zmian tydzień do tygodnia + konkretna rekomendacja
-4. **Raport HTML** — czytelny format wysyłany mailem (bez PDF na starcie)
-5. **Harmonogram** — cron w n8n, poniedziałek 7:00 rano
+---
 
-## Architektura
+## 🔄 How it works
 
-```
-Trigger (schedule)
-    ↓
-Pobranie danych sprzedażowych (Google Sheets)
-    ↓
-Pobranie opinii (Firecrawl scrape)
-    ↓
-Agregacja i obliczenia (Node Code)
-    ↓
-Podsumowanie AI (OpenAI)
-    ↓
-Renderowanie HTML (Node Code + szablon)
-    ↓
-Wysyłka maila (Resend API)
-    ↓
-Archiwizacja (opcjonalnie — Google Sheets historia)
-```
+```mermaid
+flowchart LR
+    A(["⏰ Schedule<br/>Mon 7:00 AM"]) --> B["⚙️ Config<br/>(single edit point)"]
+    B --> C["📊 Google Sheets<br/>sales data"]
+    C --> D["⭐ Firecrawl<br/>Google reviews scrape"]
+    D --> E["🧮 Code<br/>week-over-week deltas"]
+    E --> F["🤖 OpenAI<br/>summary + recommendation"]
+    F --> G["📄 Code<br/>render HTML template"]
+    G --> H(["✉️ Resend<br/>email to client"])
 
-## Stack techniczny
+    D -. "scrape fails →<br/>report without reviews" .-> E
+    F -. "AI fails →<br/>numeric fallback" .-> G
 
-- **n8n** — orchestrator workflow
-- **Google Sheets API** — dane sprzedażowe (mock)
-- **Firecrawl** — scraping opinii Google
-- **OpenAI API** — generowanie podsumowania
-- **Resend API** — wysyłka HTML maila
-
-## Struktura plików
-
-```
-workflows/
-  weekly-report.json        # Eksport workflow n8n (zwalidowany, wdrożony na instancji)
-templates/
-  report-template.html      # Szablon HTML z placeholderami
-mock-data/
-  sales-example.csv         # Przykładowe dane sprzedażowe (10 tygodni)
-docs/
-  setup.md                  # Instrukcja wdrożenia krok po kroku
-  demo-script.md            # Scenariusz demonstracji dla agencji
-  sample-report.html        # Przykładowy wyrenderowany raport (dane mock)
-.env.example               # Zmienne środowiskowe do skonfigurowania
-README.md                  # Ten plik
+    style A fill:#111827,color:#fff
+    style H fill:#16a34a,color:#fff
 ```
 
-## Status projektu
+One n8n workflow, 8 nodes, zero manual clicks. Every new client = editing **one Set node** (business name, Google Maps URL, e-mail addresses).
 
-- ✅ Workflow zbudowany i zwalidowany (0 błędów) — gotowy do importu na dowolną instancję n8n: `workflows/weekly-report.json`
-- ✅ Logika przetestowana na danych mock: happy path, błąd scrapingu, błąd OpenAI, pusty arkusz, jeden tydzień danych — 5/5 scenariuszy
-- ✅ Obsługa błędów wbudowana: brak danych w arkuszu zatrzymuje workflow z czytelnym komunikatem; awarie Firecrawl/OpenAI **nie blokują** wysyłki raportu (fallbacki)
-- ✅ Przykładowy wynik: `docs/sample-report.html` (wyrenderowany raport na danych mock)
+## ✨ What the report contains
 
-**Wdrożenie u siebie** (szczegóły w [docs/setup.md](docs/setup.md), ~1–2 h):
-1. Załóż konta i pobierz klucze API: OpenAI, Firecrawl, Resend
-2. Utwórz arkusz Google z zakładką `sales` i wklej dane (format: `mock-data/sales-example.csv`)
-3. Zaimportuj `workflows/weekly-report.json` do n8n i podepnij credentials
-4. Uzupełnij node **Konfiguracja** (nazwa firmy, URL wizytówki Google Maps, adresy email)
-5. Przetestuj ręcznie (Execute) → aktywuj workflow
+| Section | Source | Example |
+|---|---|---|
+| 💰 Revenue + WoW change | Google Sheets (POS export) | `14 280 zł (+4.6%)` |
+| 🛒 Transactions & avg. basket | Google Sheets | `98 transactions, 145.70 zł` |
+| ⭐ New Google reviews & rating | Firecrawl scrape of public Maps listing | `3 new, 4.6/5` |
+| 🤖 AI summary (2–3 sentences) | OpenAI gpt-4o-mini | *"Revenue grew 4.6% to 14 280 zł..."* |
+| 💡 One actionable recommendation | OpenAI gpt-4o-mini | *"Check if the June promo is still live..."* |
 
-## Quick Start
+> [!NOTE]
+> **Why scraping instead of the official Google Business Profile API?** The official API requires a business-use-case approval process that can take weeks. Scraping the public listing via Firecrawl ships the demo in hours — and the architecture is designed so the real API can be swapped in later without rebuilding anything.
 
-1. **Skopiuj .env.example na .env i uzupełnij klucze API:**
-   ```bash
-   cp .env.example .env
-   ```
+## 🛡️ Failure-resilient by design
 
-2. **Przygotuj n8n** (self-hosted lub n8n cloud)
+```mermaid
+flowchart TD
+    S{"Sheet has<br/>sales data?"} -- no --> X["❌ Stop with clear error<br/>(a report without sales data is useless)"]
+    S -- yes --> R{"Firecrawl<br/>scrape OK?"}
+    R -- no --> R2["⚠️ Continue without reviews section"]
+    R -- yes --> AI{"OpenAI<br/>responds?"}
+    R2 --> AI
+    AI -- no --> AI2["⚠️ Numeric fallback summary"]
+    AI -- yes --> OK(["✅ Report delivered"])
+    AI2 --> OK
 
-3. **Zaimportuj workflow** z `workflows/weekly-report.json`
+    style X fill:#dc2626,color:#fff
+    style OK fill:#16a34a,color:#fff
+```
 
-4. **Skonfiguruj zmienne środowiskowe** w n8n credentials
+All 5 scenarios are covered by logic tests that run the **actual code from the workflow file** (not a copy): happy path, scrape failure, AI failure, empty sheet, single week of data.
 
-5. **Przetestuj workflow** ręcznie (zanim uruchomisz cron)
+## 🚀 Deploy it yourself (~2 hours)
 
-## Zmienne środowiskowe
+1. **Get API keys** — [OpenAI](https://platform.openai.com/), [Firecrawl](https://firecrawl.dev/) (free tier), [Resend](https://resend.com/) (free tier)
+2. **Create a Google Sheet** with a `sales` tab — columns as in [`mock-data/sales-example.csv`](mock-data/sales-example.csv)
+3. **Import** [`workflows/weekly-report.json`](workflows/weekly-report.json) into any n8n instance (cloud or self-hosted) and attach credentials
+4. **Edit the `Konfiguracja` node** — business name, Google Maps URL, recipient & sender e-mail
+5. **Execute manually** to test → **activate** the workflow
 
-Patrz `.env.example`. Klucze API do:
-- `OPENAI_API_KEY` — generowanie podsumowania
-- `FIRECRAWL_API_KEY` — scraping opinii Google
-- `RESEND_API_KEY` — wysyłka maila
-- `GOOGLE_SHEETS_CREDENTIALS` — dostęp do danych sprzedażowych
-- `GOOGLE_MAPS_BUSINESS_URL` — publiczny URL wizytówki Google
-- `REPORT_RECIPIENT_EMAIL` — adres odbiorcy (testowy: Twój email)
+Full step-by-step instructions: **[docs/setup.en.md](docs/setup.en.md)** ([wersja polska](docs/setup.md))
 
-## Schemat danych raportu
-
-Raport zawiera JSON z polami:
+<details>
+<summary><b>📦 Report data schema (JSON)</b></summary>
 
 ```json
 {
@@ -118,26 +98,53 @@ Raport zawiera JSON z polami:
       { "author": "Anna K.", "rating": 5, "text": "Bardzo miła obsługa." }
     ]
   },
-  "ai_summary": "Sprzedaż spadła o 12 procent...",
-  "recommendation": "Sprawdź, czy oferta promocyjna..."
+  "ai_summary": "Sales dropped 12% vs the previous week, yet customer reviews remain excellent...",
+  "recommendation": "Check whether the June promo is still displayed on the homepage."
 }
 ```
 
-## Rozszerzenia (nie w MVP)
+</details>
 
-- Prawdziwe statystyki social media (Meta Insights API)
-- Prawdziwe Google Business Profile API
-- Generowanie PDF zamiast HTML
-- Panel do obsługi wielu klientów (multi-tenant)
+<details>
+<summary><b>📁 Repository structure</b></summary>
 
-## Koszty
+```
+workflows/
+  weekly-report.json        # n8n workflow export (validated, ready to import)
+templates/
+  report-template.html      # e-mail HTML template with {{placeholders}}
+mock-data/
+  sales-example.csv         # 10 weeks of sample sales data
+docs/
+  setup.en.md / setup.md    # deployment guide (EN / PL)
+  demo-script.en.md / demo-script.md   # 10-min client demo script (EN / PL)
+  sample-report.html        # rendered sample report (live on GitHub Pages)
+.env.example                # required environment variables
+```
 
-- **OpenAI** — ~$0.10-0.30 na raport (bardzo tanio)
-- **Firecrawl** — darmowy tier wystarczy na demo
-- **Resend** — darmowy tier wystarczy na kilka raportów tygodniowo
-- **n8n** — darmowy tier lub self-hosted
+</details>
 
-## Support
+<details>
+<summary><b>💸 Running costs</b></summary>
 
-Dokumentacja szczegółowa: `docs/setup.md`
-Scenariusz demo: `docs/demo-script.md`
+| Service | Cost |
+|---|---|
+| OpenAI (gpt-4o-mini, 1 call/week) | ~$0.01/month — negligible |
+| Firecrawl | free tier is enough |
+| Resend | free tier: 100 emails/day |
+| n8n | free self-hosted or cloud trial |
+
+**Business case:** replaces ~4 hours of manual work per month. At any agency rate, ROI is immediate.
+
+</details>
+
+## 🗺️ Roadmap (extensions, not in MVP)
+
+- [ ] Real social media stats via Meta Insights API (requires Meta business verification)
+- [ ] Official Google Business Profile API instead of scraping
+- [ ] Branded PDF attachment instead of inline HTML
+- [ ] Multi-tenant panel — one workflow serving many clients
+
+## 📄 License
+
+[MIT](LICENSE) — use it, fork it, deploy it for your clients.

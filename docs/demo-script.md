@@ -1,5 +1,7 @@
 # Scenariusz demonstracji dla agencji/klienta
 
+[English 🇬🇧](demo-script.en.md) | **Polski**
+
 Krótka, 10-minutowa demo pokazująca pracę automatyzacji. Używaj tego scriptu do pokazania konceptu decydentom.
 
 ## Setup przed demo (5 minut wcześniej)

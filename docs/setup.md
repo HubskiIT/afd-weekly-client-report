@@ -1,5 +1,7 @@
 # Instrukcja wdrożenia: Automatyczny Tygodniowy Raport
 
+[English 🇬🇧](setup.en.md) | **Polski**
+
 Przewodnik krok po kroku od setupu do pierwszego raportu wysłanego mailem.
 
 > **Co dostajesz w tym repo:** gotowy, zwalidowany workflow n8n
